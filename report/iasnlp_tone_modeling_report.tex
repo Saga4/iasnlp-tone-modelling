@@ -1,0 +1,135 @@
+\documentclass[11pt]{article}
+
+% Copy this content into the official ACL anthology template before final
+% submission. The IASNLP guideline requires ACL PDF format and a GitHub
+% repository footnote on the first page.
+
+\usepackage[margin=1in]{geometry}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{amsmath}
+
+\title{Speaker-Normalized Tone Modeling from Stylized Pitch Contours\thanks{Code and outputs: \url{https://github.com/<YOUR-USERNAME>/<YOUR-REPO>} \textbf{(replace before submission).}}}
+
+\author{Add Author Names Here}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Pitch contours encode useful information about emphasis, prominence, and tonal movement, but raw pitch varies strongly across speakers because of pitch range and speaking style. We study a compact tone-modeling pipeline that normalizes F0 contours, stylizes voiced regions with piecewise polynomial approximation, assigns simple tonal labels, and visualizes the resulting speaker-normalized representations. On the provided pitch-contour set, we process 233 files and 909 voiced regions. Most regions are captured by one polynomial piece, suggesting that local tone movement is often simple after stylization. With the current movement threshold, rising/falling labels dominate, indicating that threshold calibration is the key next step before supervised evaluation. The pipeline produces interpretable segment features, pitch-prominence candidates, PCA/t-SNE visualizations, and reproducible outputs for future annotation-based validation.
+\end{abstract}
+
+\section{Introduction}
+
+Speech pitch, or F0, is the fundamental frequency of voiced speech. It carries cues about tone, emphasis, and prominence, but absolute F0 in Hertz is not directly comparable across speakers. A pitch rise spoken by one speaker around 100 Hz may correspond to a similar perceptual pattern spoken by another speaker around 220 Hz. Therefore, the goal is not to model raw pitch values directly, but to preserve speaker-independent contour shape: high/low level and rising/falling movement.
+
+This project investigates a pipeline for converting frame-level pitch contours into compact tonal representations. The focus is exploratory: the repository contains extracted pitch contours and segment metadata, but no raw audio or manual tone labels. Hence, we report real descriptive results and analysis, not supervised accuracy.
+
+\section{Related Work}
+
+Pitch stylization reduces noisy frame-level F0 contours into smoother, interpretable patterns. Ghosh and Narayanan~\cite{ghosh2009pitch} proposed dynamic-programming based piecewise polynomial approximation for pitch-contour stylization, minimizing approximation error for a chosen number of pieces and polynomial order. We adapt this idea to generate compact tone features from voiced regions. We also use PCA and t-SNE~\cite{vandermaaten2008tsne} as dimensionality-reduction tools for inspecting feature relationships.
+
+\section{Methodology}
+
+Each pitch file is treated as a sequence $X=[x_0,x_1,\ldots,x_N]$, where $x_i$ is pitch in Hz at frame $i$. The frame shift is 10 ms. A value of $0$ denotes an unvoiced frame and is treated as missing pitch.
+
+\paragraph{Speaker normalization.}
+For each file, we compute a voiced-pitch reference:
+\begin{equation}
+r = \operatorname{median}(\{x_i : x_i > 0\}).
+\end{equation}
+Every voiced frame is converted to semitone deviation:
+\begin{equation}
+y_i = 12 \log_2(x_i/r).
+\end{equation}
+This makes pitch values relative to the file range. Positive values are relatively high, negative values are relatively low, and values near zero are close to the file median.
+
+\paragraph{Pitch stylization.}
+The file \texttt{k\_values.txt} provides voiced segment boundaries and $K_{\text{used}}$, the number of polynomial pieces for each region. For each region, we fit a piecewise polynomial contour using dynamic programming. With degree 1, each piece is a line segment. The objective is to minimize squared reconstruction error:
+\begin{equation}
+\operatorname{SSE} = \sum_i (y_i - z_i)^2,
+\end{equation}
+where $z_i$ is the stylized normalized pitch. Dynamic programming searches over possible internal boundaries and keeps the minimum-error segmentation.
+
+\paragraph{Tone labeling.}
+For each stylized region, we compute:
+\begin{equation}
+\Delta z = z_{\text{last}} - z_{\text{first}}.
+\end{equation}
+If $\Delta z > \theta$, the region is labeled rising (\texttt{r}); if $\Delta z < -\theta$, it is labeled falling (\texttt{f}). Otherwise, the mean level determines high (\texttt{h}) or low (\texttt{l}). The default movement threshold is $\theta=0.16$ semitones.
+
+\paragraph{Pitch-prominence proxy.}
+Because the repository lacks energy and raw audio, prominence is estimated only from pitch. A region is scored using normalized maximum pitch, pitch range, absolute movement, slope magnitude, and duration. The top 20\% by this score are marked as pitch-prominent candidates.
+
+\section{Results and Analysis}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lr}
+\toprule
+Quantity & Result \\
+\midrule
+Pitch files & 233 \\
+Total represented duration & 342.49 s \\
+Voiced duration & 171.51 s \\
+Voiced/stylized regions & 909 \\
+Median voiced pitch & 161.24 Hz \\
+Pitch 5th--95th percentile & 71.88--328.43 Hz \\
+Pitch-prominent candidates & 182 / 909 (20.0\%) \\
+Segment PCA variance, first two axes & 59.7\% \\
+Utterance PCA variance, first two axes & 35.1\% \\
+\bottomrule
+\end{tabular}
+\caption{Summary of real outputs from the current pipeline.}
+\label{tab:results}
+\end{table}
+
+\textbf{Tone distribution.} With $\theta=0.16$, the model predicts 562 falling regions, 309 rising regions, 21 high-level regions, and 17 low-level regions. Thus, 95.8\% of regions are labeled dynamic (\texttt{r} or \texttt{f}). This is a useful insight: the current threshold is sensitive to small pitch changes and should be tuned using human labels.
+
+\textbf{Stylization complexity.} The $K_{\text{used}}$ distribution is heavily concentrated at $K=1$: 654 of 909 regions use one polynomial piece. This suggests that after segmentation, most local pitch regions can be represented by a single line while preserving broad tonal movement.
+
+\textbf{Pitch prominence.} The pitch-only prominence proxy identifies 182 candidate regions. The strongest candidates have large stylized pitch movement, with top ranges above 18--26 semitones. Since prominence is not only pitch-based, these should be treated as candidates until energy and duration from raw speech are added.
+
+\textbf{Dimensionality reduction.} PCA separates many rising and falling regions along the main axes because features such as movement, slope, and range dominate the representation. t-SNE shows local neighborhoods of similar movement patterns, but should be interpreted only as visualization, not as proof of class separability.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../outputs/report_key_results.png}
+\caption{Key outputs: tone distribution, stylization complexity, segment PCA, and threshold sensitivity.}
+\label{fig:key_results}
+\end{figure}
+
+\section{Future Work}
+
+Future work should add raw speech recordings, extract F0 consistently with a 10 ms frame shift, and add syllable-level tone/prominence annotations. The movement threshold should be tuned against human labels. Prominence modeling should add energy, duration, and spectral features. The continuity-constrained version of the piecewise polynomial method should also be implemented for closer fidelity to the original stylization algorithm. Once reference labels are available, predicted and reference tone sequences can be compared using Levenshtein distance~\cite{levenshtein1966binary}.
+
+\section{Conclusion}
+
+We built a compact and interpretable tone-modeling pipeline for pitch contours. The current analysis shows that speaker-normalized stylized contours produce meaningful rising/falling patterns and pitch-prominence candidates. The main research insight is that stylization makes tonal shape compact, but threshold selection and annotation-based validation are essential before making accuracy claims. The project is ready for the next stage: adding labels, tuning thresholds, and evaluating speaker-independent tone modeling quantitatively.
+
+\begin{thebibliography}{9}
+
+\bibitem{ghosh2009pitch}
+Prasanta Kumar Ghosh and Shrikanth S. Narayanan. 2009.
+\newblock Pitch Contour Stylization Using an Optimal Piecewise Polynomial Approximation.
+\newblock \emph{IEEE Signal Processing Letters}, 16(9):810--813.
+
+\bibitem{vandermaaten2008tsne}
+Laurens van der Maaten and Geoffrey Hinton. 2008.
+\newblock Visualizing Data using t-SNE.
+\newblock \emph{Journal of Machine Learning Research}, 9:2579--2605.
+
+\bibitem{levenshtein1966binary}
+Vladimir I. Levenshtein. 1966.
+\newblock Binary Codes Capable of Correcting Deletions, Insertions, and Reversals.
+\newblock \emph{Soviet Physics Doklady}, 10(8):707--710.
+
+\end{thebibliography}
+
+\end{document}

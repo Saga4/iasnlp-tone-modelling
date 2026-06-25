@@ -1,0 +1,9 @@
+numpy
+pandas
+matplotlib
+scipy
+nbformat
+ipython
+ipykernel
+scikit-learn
+reportlab

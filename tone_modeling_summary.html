@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tone Modeling From Stylized Pitch Contours</title>
+  <style>
+    :root {
+      --ink: #1f252b;
+      --muted: #5c6773;
+      --line: #d8dee6;
+      --panel: #ffffff;
+      --band: #f4f6f8;
+      --accent: #b63f32;
+      --accent-2: #2f6f73;
+      --accent-3: #546aa6;
+      --warn: #a66b1d;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #ffffff;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.55;
+    }
+
+    header {
+      background: #f0f2f4;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .wrap {
+      width: min(1120px, calc(100% - 40px));
+      margin: 0 auto;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+      gap: 32px;
+      align-items: end;
+      min-height: 420px;
+      padding: 64px 0 40px;
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      max-width: 760px;
+      font-size: clamp(2.2rem, 5vw, 4.8rem);
+      line-height: 0.98;
+      letter-spacing: 0;
+    }
+
+    .lead {
+      max-width: 760px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 1.08rem;
+    }
+
+    .signal {
+      display: grid;
+      align-items: end;
+      min-height: 240px;
+      padding: 22px;
+      border-left: 4px solid var(--accent);
+      background: #ffffff;
+      box-shadow: 0 1px 0 rgba(31, 37, 43, 0.04);
+    }
+
+    .signal svg {
+      width: 100%;
+      height: 180px;
+      display: block;
+    }
+
+    .signal p {
+      margin: 12px 0 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    section {
+      padding: 42px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    section:nth-of-type(even) {
+      background: var(--band);
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 1.6rem;
+      letter-spacing: 0;
+    }
+
+    h3 {
+      margin: 26px 0 10px;
+      font-size: 1.08rem;
+      letter-spacing: 0;
+    }
+
+    p {
+      margin: 0 0 14px;
+    }
+
+    ul,
+    ol {
+      margin: 0 0 18px;
+      padding-left: 22px;
+    }
+
+    li {
+      margin: 7px 0;
+    }
+
+    code {
+      padding: 0.1rem 0.32rem;
+      border: 1px solid #d9e1e8;
+      border-radius: 4px;
+      background: #f8fafc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92em;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .stat {
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 1.8rem;
+      line-height: 1.1;
+    }
+
+    .stat span {
+      display: block;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0 24px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+    }
+
+    th,
+    td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #eef2f5;
+      font-size: 0.86rem;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .step {
+      min-height: 130px;
+      padding: 14px;
+      border-top: 4px solid var(--accent-2);
+      background: var(--panel);
+      border-radius: 8px;
+      border-left: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .step b {
+      display: block;
+      margin-bottom: 8px;
+    }
+
+    .step span {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 26px;
+      align-items: start;
+    }
+
+    .note {
+      padding: 16px 18px;
+      border-left: 4px solid var(--warn);
+      background: #fff8ec;
+      color: #4a3820;
+    }
+
+    .image-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 18px;
+      margin-top: 18px;
+    }
+
+    figure {
+      margin: 0;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+    }
+
+    figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    figcaption {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    footer {
+      padding: 28px 0 42px;
+      color: var(--muted);
+      background: #ffffff;
+    }
+
+    @media (max-width: 900px) {
+      .hero,
+      .two-col,
+      .image-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .flow {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      .wrap {
+        width: min(100% - 28px, 1120px);
+      }
+
+      .grid,
+      .flow {
+        grid-template-columns: 1fr;
+      }
+
+      th,
+      td {
+        padding: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap hero">
+      <div>
+        <h1>Tone Modeling From Stylized Pitch Contours</h1>
+        <p class="lead">
+          Project summary for extracting pitch contours, locating pitch-prominent regions,
+          simplifying contours through piecewise polynomial stylization, assigning compact
+          tone labels, and visualizing speaker-independent tonal patterns with PCA and t-SNE.
+        </p>
+      </div>
+      <div class="signal" aria-label="stylized pitch contour illustration">
+        <svg viewBox="0 0 640 220" role="img">
+          <title>Raw and stylized pitch contour</title>
+          <path d="M8 142 C 34 118, 52 160, 78 131 S 134 106, 162 129 S 210 178, 244 146 S 299 79, 334 94 S 382 137, 410 114 S 468 58, 502 77 S 560 154, 632 120" fill="none" stroke="#7c8a99" stroke-width="4" opacity="0.9"/>
+          <path d="M8 146 L 90 132 L 166 128 L 250 151 L 340 91 L 420 116 L 510 76 L 632 121" fill="none" stroke="#b63f32" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="0" y1="180" x2="640" y2="180" stroke="#d8dee6" stroke-width="2"/>
+          <text x="12" y="205" fill="#5c6773" font-size="18">10 ms frames, 0 = unvoiced</text>
+        </svg>
+        <p>Raw F0 varies quickly; stylization keeps the slower tonal shape that carries level and movement information.</p>
+      </div>
+    </div>
+  </header>
+
+  <section>
+    <div class="wrap">
+      <h2>Objective</h2>
+      <p>
+        Speech pitch contours contain useful evidence for emphasis, prominence, and tone movement.
+        The difficulty is that raw pitch differs strongly across speakers because of physiology,
+        vocal range, and speaking style. The project therefore keeps the tonal pattern but removes
+        speaker-dependent scale as much as possible.
+      </p>
+      <p>
+        The working objective is to convert each utterance into a compact representation built from
+        pitch movement and pitch level: high <code>h</code>, low <code>l</code>, rising <code>r</code>,
+        and falling <code>f</code>. These labels and their numeric features can then be compared across
+        files with PCA and t-SNE.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>What Pitch Means</h2>
+      <div class="two-col">
+        <div>
+          <p>
+            In speech processing, pitch usually refers to the fundamental frequency, written as
+            <code>F0</code>. It is the estimated vibration rate of the vocal folds, measured in Hertz.
+            A value of 100 Hz means roughly 100 vocal-fold cycles per second.
+          </p>
+          <p>
+            Pitch is only defined in voiced regions such as vowels and sonorants. Unvoiced sounds
+            such as many fricatives, stops, and silence do not have a stable vocal-fold vibration.
+            In the current pitch files, those frames are stored as <code>0</code>.
+          </p>
+        </div>
+        <div>
+          <p>
+            Raw Hz values are not speaker independent. A female or child speaker can have much
+            higher Hz values than an adult male speaker while using a similar intonational pattern.
+            For comparison across speakers, the pipeline converts Hz to semitone deviation from an
+            utterance reference:
+          </p>
+          <p><code>normalized_f0 = 12 * log2(f0_hz / median_f0_hz)</code></p>
+          <p>
+            After this conversion, values describe relative pitch height and movement instead of
+            absolute speaker pitch range.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Current Repository Data</h2>
+      <div class="grid">
+        <div class="stat"><strong>233</strong><span>pitch contour files in <code>Pitch.zip</code></span></div>
+        <div class="stat"><strong>34,249</strong><span>10 ms frames, about 342.49 seconds</span></div>
+        <div class="stat"><strong>17,151</strong><span>voiced frames, about 171.51 seconds</span></div>
+        <div class="stat"><strong>909</strong><span>voiced/stylization regions in <code>k_values.txt</code></span></div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>File</th>
+            <th>Meaning</th>
+            <th>How the pipeline uses it</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>Pitch.zip</code></td>
+            <td>Contains <code>Pitch/*.txt</code>. Each text file is one pitch contour with one frame value per line. Positive values are F0 in Hz; <code>0</code> means unvoiced.</td>
+            <td>Loaded as the main input contour data. Frame shift is treated as 10 ms.</td>
+          </tr>
+          <tr>
+            <td><code>k_values.txt</code></td>
+            <td>Maps each pitch file to voiced segment boundaries and the estimated/used number of polynomial pieces, <code>K</code>.</td>
+            <td>Used to decide where stylization should be applied and how many piecewise polynomial sections to fit.</td>
+          </tr>
+          <tr>
+            <td><code>tone_mode.pdf</code> and <code>tone_modelling.docx</code></td>
+            <td>Local tone-modeling specification: syllable/segment-level tone rules, global pitch reference, dynamic movement threshold, and Levenshtein evaluation.</td>
+            <td>Used to define the tone categories <code>h</code>, <code>l</code>, <code>r</code>, <code>f</code>, and <code>d</code>.</td>
+          </tr>
+          <tr>
+            <td><code>Pitch_Contour_Stylization_Using_an_Optimal_Piecewise_Polynomial_Approximation.pdf</code></td>
+            <td>Paper by Ghosh and Narayanan describing dynamic-programming piecewise polynomial pitch stylization.</td>
+            <td>Used as the basis for fitting a simplified pitch contour with polynomial pieces selected by minimum squared error.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <p class="note">
+        No raw audio files or manual syllable/tone annotations are present in the repository. The current implementation starts from already extracted pitch contours. The notebook includes the complete analysis path for these pitch files and notes where audio-level F0 extraction and ground-truth evaluation should be added when recordings and labels are available.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Paper-Based Stylization</h2>
+      <p>
+        The stylization paper formulates pitch contour simplification as a dynamic-programming problem.
+        Given a contour and a number of polynomial pieces <code>K</code>, the algorithm chooses boundaries
+        and polynomial coefficients that minimize squared approximation error. The benefit is that the
+        simplification is controlled by an explicit objective instead of only by heuristic smoothing.
+      </p>
+      <p>
+        The pipeline implements a practical segmented polynomial DP core. It fits polynomial pieces
+        within each voiced region from <code>k_values.txt</code>, uses <code>K_used</code> as the requested
+        number of pieces, and defaults to degree 1 so the output is an interpretable line-segment
+        contour. Higher degrees can be tested in the notebook.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th><code>K_used</code></th>
+            <th>Number of regions</th>
+            <th>Interpretation</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>1</td><td>654</td><td>Mostly simple level or single-slope regions</td></tr>
+          <tr><td>2</td><td>155</td><td>Two-part tonal movement</td></tr>
+          <tr><td>3</td><td>71</td><td>More complex movement</td></tr>
+          <tr><td>4 to 7</td><td>29</td><td>Highly variable or longer pitch movement</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>End-to-End Process</h2>
+      <div class="flow">
+        <div class="step"><b>1. Input</b><span>Load audio when available, or load existing <code>Pitch/*.txt</code> F0 tracks.</span></div>
+        <div class="step"><b>2. Clean</b><span>Convert <code>0</code> to unvoiced, keep voiced frames, interpolate only for fitting.</span></div>
+        <div class="step"><b>3. Normalize</b><span>Convert Hz to semitone deviation from each utterance median.</span></div>
+        <div class="step"><b>4. Stylize</b><span>Apply DP piecewise polynomial fitting over each segment using <code>K_used</code>.</span></div>
+        <div class="step"><b>5. Label</b><span>Assign <code>h</code>, <code>l</code>, <code>r</code>, or <code>f</code> from slope and level.</span></div>
+        <div class="step"><b>6. Visualize</b><span>Build compact features, then inspect relationships with PCA and t-SNE.</span></div>
+      </div>
+
+      <h3>Tone Decision Rules</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Condition</th>
+            <th>Label</th>
+            <th>Meaning</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Large positive stylized slope</td><td><code>r</code></td><td>Rising tone or rising pitch movement</td></tr>
+          <tr><td>Large negative stylized slope</td><td><code>f</code></td><td>Falling tone or falling pitch movement</td></tr>
+          <tr><td>Flat movement, mean pitch above reference</td><td><code>h</code></td><td>High level tone</td></tr>
+          <tr><td>Flat movement, mean pitch below reference</td><td><code>l</code></td><td>Low level tone</td></tr>
+          <tr><td>Insufficient voiced evidence</td><td><code>d</code></td><td>Undefined, excluded from evaluation</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Prominence Regions</h2>
+      <p>
+        Linguistic prominence is not just pitch. It can depend on pitch height, pitch movement,
+        duration, intensity, vowel quality, and context. Because this repository currently contains
+        only pitch contours, the pipeline estimates a pitch-only prominence proxy.
+      </p>
+      <p>
+        A region is marked pitch-prominent when it has a high combined score from maximum normalized
+        pitch, pitch range, absolute movement, slope magnitude, and duration. This is useful for
+        exploratory analysis, but final prominence modeling should add energy and duration from the
+        original speech recordings.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Generated Diagnostics</h2>
+      <p>
+        Running <code>python3 tone_modeling_pipeline.py --output-dir outputs</code> creates segment
+        features, utterance-level compact representations, and diagnostic plots. Use
+        <code>--movement-threshold</code> to tune how much normalized pitch change is required
+        before a region becomes rising or falling.
+      </p>
+      <div class="image-grid">
+        <figure>
+          <img src="outputs/example_stylization.png" alt="Example normalized and stylized pitch contour">
+          <figcaption>Example normalized pitch contour with its stylized representation.</figcaption>
+        </figure>
+        <figure>
+          <img src="outputs/segment_pca.png" alt="PCA scatter plot of segment tone features">
+          <figcaption>Segment-level PCA projection colored by estimated tone label.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Deliverables Added</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Artifact</th>
+            <th>Purpose</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>tone_modeling_summary.html</code></td>
+            <td>This browser-readable explanation of pitch, the dataset, the paper method, and the project workflow.</td>
+          </tr>
+          <tr>
+            <td><code>tone_modeling_pipeline.py</code></td>
+            <td>Reusable Python implementation for loading contours, stylizing, labeling tones, scoring pitch prominence, and creating PCA-ready features.</td>
+          </tr>
+          <tr>
+            <td><code>tone_modeling_end_to_end.ipynb</code></td>
+            <td>Notebook version of the workflow for exploration, plots, PCA, and optional t-SNE.</td>
+          </tr>
+          <tr>
+            <td><code>requirements.txt</code></td>
+            <td>Python packages needed for the full interactive notebook experience, including Jupyter kernel support and scikit-learn t-SNE.</td>
+          </tr>
+          <tr>
+            <td><code>outputs/segment_features.csv</code></td>
+            <td>One row per voiced/stylized segment with tone, pitch movement, prominence, and PCA coordinates.</td>
+          </tr>
+          <tr>
+            <td><code>outputs/utterance_representations.csv</code></td>
+            <td>Compact file-level representation built from tone proportions, tone transitions, and summary pitch features.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      Summary generated for the local repository on 2026-06-22. The current data supports pitch-contour analysis; raw-audio F0 extraction and supervised evaluation require adding recordings and annotation files.
+    </div>
+  </footer>
+</body>
+</html>
